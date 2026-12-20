@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 import Image from "next/image"
-import { ArrowUpRight, AtSign, Check, ChevronRight, Github, Inbox, Instagram, MessageCircle, Send, Sparkles, Terminal, Zap } from "lucide-react"
+import { ArrowUpRight, AtSign, Check, ChevronRight, Github, Inbox, Instagram, MessageCircle, Sparkles, Terminal, Zap } from "lucide-react"
 import styles from "./landing-page.module.css"
 
 const GITHUB_URL = "https://github.com/ayuuxh2/insta-p8"
@@ -16,9 +16,35 @@ const features = [
 
 export function LandingPage() {
   const router = useRouter()
+
   const handleLogin = () => {
-    window.location.href = `https://www.instagram.com/oauth/authorize?enable_fb_login=0&force_authentication=1&client_id=${process.env.NEXT_PUBLIC_INSTAGRAM_APP_ID}&redirect_uri=${process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI}&response_type=code&scope=instagram_business_basic%2Cinstagram_business_manage_messages%2Cinstagram_business_manage_comments`
+    const clientId = process.env.NEXT_PUBLIC_INSTAGRAM_APP_ID
+    const configId = process.env.NEXT_PUBLIC_INSTAGRAM_CONFIG_ID
+    const redirectUri = process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI
+
+    if (!clientId || !configId || !redirectUri) {
+      alert("Missing Meta Unified Login env vars in Vercel")
+      return
+    }
+
+    const state =
+      typeof crypto !== "undefined" && crypto.randomUUID
+        ? crypto.randomUUID()
+        : Math.random().toString(36).slice(2)
+
+    const params = new URLSearchParams({
+      client_id: clientId,
+      config_id: configId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      override_default_response_type: "true",
+      state,
+      display: "page",
+    })
+
+    window.location.href = `https://www.facebook.com/dialog/oauth?${params.toString()}`
   }
+
   const handleTestLogin = async () => {
     const response = await fetch("/api/instagram/test-login", { method: "POST" })
     if (!response.ok) return
@@ -27,6 +53,7 @@ export function LandingPage() {
     localStorage.setItem("ig_username", username)
     router.push("/dashboard")
   }
+
   return (
     <div className={styles.page}>
       <header className={styles.header}>
