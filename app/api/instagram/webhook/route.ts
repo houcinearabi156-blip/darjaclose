@@ -102,8 +102,9 @@ export async function POST(request: NextRequest) {
       let { data: user } = await supabase
         .from("users")
         .select(WEBHOOK_OWNER_FIELDS)
-        .or(`business_account_id.eq.${webhookId},page_id.eq.${webhookId}`)
-        .single()
+        .or(`business_account_id.eq.${webhookId},page_id.eq.${webhookId},instagram_id.eq.${webhookId},id.eq.${webhookId}`)
+        .limit(1)
+        .maybeSingle()
 
       if (!user) {
         const candidateIds = new Set<string>()
@@ -120,8 +121,9 @@ export async function POST(request: NextRequest) {
           const { data: fallbackUser } = await supabase
             .from("users")
             .select(WEBHOOK_OWNER_FIELDS)
-            .or(`business_account_id.eq.${candidateId},page_id.eq.${candidateId}`)
-            .single()
+            .or(`business_account_id.eq.${candidateId},page_id.eq.${candidateId},instagram_id.eq.${candidateId},id.eq.${candidateId}`)
+            .limit(1)
+            .maybeSingle()
           if (fallbackUser) {
             await supabase.from("users").update({ page_id: webhookId }).eq("id", fallbackUser.id)
             user = fallbackUser
@@ -422,58 +424,58 @@ export async function POST(request: NextRequest) {
                             }
                           }
                         } else {
-                                                  // null → unverifiable. Cap the loop.
-                                                  const attempts = await bumpUnlockAttempt(attemptKey)
-                                                  if (attempts > UNLOCK_GATE_MAX_ATTEMPTS) {
-                                                    await clearUnlockAttempts(attemptKey)
-                                                    console.warn(`[webhook] ⚠️ DM unlock gate capped after ${attempts} unverifiable attempts for @${senderId} / rule ${match.id}`)
-                                                    const result = await sendTextDM(
-                                                      user.access_token,
-                                                      { id: senderId },
-                                                      "⚠️ We couldn't verify your follow yet. Please reach out if this keeps happening.",
-                                                    )
-                                                    const conv = await incomingSaved
-                                                    if (result?.ok && conv) {
-                                                      try {
-                                                        await supabase.from("messages").insert({
-                                                          id: `mid_reply_${Date.now()}_${Math.random()}`,
-                                                          conversation_id: conv.id,
-                                                          user_id: user.id,
-                                                          sender_id: user.business_account_id,
-                                                          sender_username: user.username,
-                                                          content: "[Verification Unavailable — capped]",
-                                                          is_from_instagram: false,
-                                                        })
-                                                      } catch (e) {
-                                                        console.error("[webhook] Failed to save outgoing message", e)
-                                                      }
-                                                    }
-                                                  } else {
-                                                    console.warn(`[webhook] ⚠️ DM unlock unverifiable (attempt ${attempts}/${UNLOCK_GATE_MAX_ATTEMPTS}) for @${senderId}`)
-                                                    const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Please follow @${user.username} to see this!` }, true)
-                                                    const conv = await incomingSaved
-                                                    if (result?.ok && conv) {
-                                                      try {
-                                                        await supabase.from("messages").insert({
-                                                          id: `mid_reply_${Date.now()}_${Math.random()}`,
-                                                          conversation_id: conv.id,
-                                                          user_id: user.id,
-                                                          sender_id: user.business_account_id,
-                                                          sender_username: user.username,
-                                                          content: `[Locked Content Gate — attempt ${attempts}/${UNLOCK_GATE_MAX_ATTEMPTS}]`,
-                                                          is_from_instagram: false,
-                                                        })
-                                                      } catch (e) {
-                                                        console.error("[webhook] Failed to save outgoing message", e)
-                                                      }
-                                                    }
-                                                  }
-                                                }
-                                              } else {
-                                                // Initial keyword/postback (not the unlock event) — verify once before locking
-                                                const followResult = await verifyFollowStatus(senderId, user.access_token)
+                          // null → unverifiable. Cap the loop.
+                          const attempts = await bumpUnlockAttempt(attemptKey)
+                          if (attempts > UNLOCK_GATE_MAX_ATTEMPTS) {
+                            await clearUnlockAttempts(attemptKey)
+                            console.warn(`[webhook] ⚠️ DM unlock gate capped after ${attempts} unverifiable attempts for @${senderId} / rule ${match.id}`)
+                            const result = await sendTextDM(
+                              user.access_token,
+                              { id: senderId },
+                              "⚠️ We couldn't verify your follow yet. Please reach out if this keeps happening.",
+                            )
+                            const conv = await incomingSaved
+                            if (result?.ok && conv) {
+                              try {
+                                await supabase.from("messages").insert({
+                                  id: `mid_reply_${Date.now()}_${Math.random()}`,
+                                  conversation_id: conv.id,
+                                  user_id: user.id,
+                                  sender_id: user.business_account_id,
+                                  sender_username: user.username,
+                                  content: "[Verification Unavailable — capped]",
+                                  is_from_instagram: false,
+                                })
+                              } catch (e) {
+                                console.error("[webhook] Failed to save outgoing message", e)
+                              }
+                            }
+                          } else {
+                            console.warn(`[webhook] ⚠️ DM unlock unverifiable (attempt ${attempts}/${UNLOCK_GATE_MAX_ATTEMPTS}) for @${senderId}`)
+                            const result = await sendFollowGate(user.access_token, { id: senderId }, content, { username: user.username, ruleId: match.id, subtitle: `Please follow @${user.username} to see this!` }, true)
+                            const conv = await incomingSaved
+                            if (result?.ok && conv) {
+                              try {
+                                await supabase.from("messages").insert({
+                                  id: `mid_reply_${Date.now()}_${Math.random()}`,
+                                  conversation_id: conv.id,
+                                  user_id: user.id,
+                                  sender_id: user.business_account_id,
+                                  sender_username: user.username,
+                                  content: `[Locked Content Gate — attempt ${attempts}/${UNLOCK_GATE_MAX_ATTEMPTS}]`,
+                                  is_from_instagram: false,
+                                })
+                              } catch (e) {
+                                console.error("[webhook] Failed to save outgoing message", e)
+                              }
+                            }
+                          }
+                        }
+                      } else {
+                        // Initial keyword/postback (not the unlock event) — verify once before locking
+                        const followResult = await verifyFollowStatus(senderId, user.access_token)
 
-                                                if (followResult.follows === true) {
+                        if (followResult.follows === true) {
                           await clearUnlockAttempts(attemptKey)
                           console.log(`[webhook] ✅ DM follower gate: @${senderId} follows @${user.username} — sending content`)
                           const result = await sendAutomationResponse(user.access_token, { id: senderId }, content)
