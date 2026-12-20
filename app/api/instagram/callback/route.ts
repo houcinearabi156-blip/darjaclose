@@ -36,7 +36,9 @@ export async function POST(request: NextRequest) {
     const redirectUri = process.env.NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI
 
     if (!clientId || !clientSecret || !redirectUri) {
-      throw new Error("Missing Env Vars: Check INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI")
+      throw new Error(
+        "Missing Env Vars: Check INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET, NEXT_PUBLIC_INSTAGRAM_REDIRECT_URI"
+      )
     }
 
     // 2. Exchange Code for Access Token (Facebook Login for Business / Unified Login)
@@ -66,9 +68,11 @@ export async function POST(request: NextRequest) {
     let loginUserId = ""
     let username = ""
     let businessAccountId = ""
+    let pageId = ""
     let profilePic: string | null = null
 
     try {
+      // 3a. Get System User / Meta User + any linked Facebook Pages
       const meRes = await fetch(
         `https://graph.facebook.com/${GRAPH_VERSION}/me?fields=id,name,accounts{id,name,instagram_business_account{id,username,profile_picture_url}}&access_token=${accessToken}`
       )
@@ -84,23 +88,36 @@ export async function POST(request: NextRequest) {
       const pageWithIg = pages.find((p: any) => p?.instagram_business_account?.id)
       if (pageWithIg?.instagram_business_account) {
         const ig = pageWithIg.instagram_business_account
+        pageId = pageWithIg.id?.toString() || ""
         businessAccountId = ig.id.toString()
-        username = ig.username || `user_${businessAccountId}`
+        username = ig.username || ""
         profilePic = ig.profile_picture_url || null
         if (!loginUserId) loginUserId = businessAccountId
       }
 
-      // Fallback: check /me/businesses or direct instagram_accounts if not found under /me/accounts
-      if (!businessAccountId) {
-        const directIgRes = await fetch(
-          `https://graph.facebook.com/${GRAPH_VERSION}/me?fields=id,username,profile_picture_url&access_token=${accessToken}`
+      // 3b. Unified Login without Facebook Page: fetch Instagram account assigned to the System User
+      if (!username) {
+        const assignedRes = await fetch(
+          `https://graph.facebook.com/${GRAPH_VERSION}/me/assigned_instagram_accounts?fields=id,username,profile_picture_url&access_token=${accessToken}`
         )
-        const directIg = await directIgRes.json()
-        console.log("[v0] 📋 /me direct fallback:", JSON.stringify(directIg))
-        if (directIg.id && !loginUserId) loginUserId = directIg.id.toString()
-        if (directIg.username) username = directIg.username
-        if (directIg.profile_picture_url) profilePic = directIg.profile_picture_url
+        const assignedData = await assignedRes.json()
+        console.log("[v0] 📋 /me/assigned_instagram_accounts:", JSON.stringify(assignedData))
+
+        const ig = assignedData?.data?.[0]
+        if (ig?.id) {
+          businessAccountId = ig.id.toString()
+          username = ig.username || ""
+          profilePic = ig.profile_picture_url || null
+          if (!loginUserId) loginUserId = businessAccountId
+        }
+      }
+
+      // 3c. Final fallback if neither returned an Instagram account
+      if (!businessAccountId) {
         businessAccountId = loginUserId
+      }
+      if (!username) {
+        username = `user_${businessAccountId || loginUserId}`
       }
     } catch (e) {
       console.error("[v0] /me request failed:", e)
@@ -121,7 +138,7 @@ export async function POST(request: NextRequest) {
       token_expires_at: new Date(Date.now() + expiresIn * 1000).toISOString(),
       updated_at: new Date().toISOString(),
       business_account_id: businessAccountId,
-      page_id: businessAccountId,
+      page_id: pageId || businessAccountId,
     }
 
     console.log(`[v0] 💾 Saving user: ${username} | id=${loginUserId} | biz_id=${businessAccountId}`)
