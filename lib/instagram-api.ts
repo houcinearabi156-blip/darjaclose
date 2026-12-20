@@ -1,4 +1,5 @@
 const GRAPH = "https://graph.facebook.com/v24.0"
+const IG_ACCOUNT_ID = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || "17841458422214297"
 
 export interface IGButton {
   type: "web_url" | "postback"
@@ -28,7 +29,8 @@ export interface SendResult {
 
 async function post(path: string, token: string, body: any): Promise<SendResult> {
   try {
-    const res = await fetch(`${GRAPH}/${path}?access_token=${encodeURIComponent(token)}`, {
+    const resolvedPath = path === "me/messages" ? `${IG_ACCOUNT_ID}/messages` : path
+    const res = await fetch(`${GRAPH}/${resolvedPath}?access_token=${encodeURIComponent(token)}`, {
       method: "POST",
       signal: AbortSignal.timeout(15000),
       headers: { "Content-Type": "application/json" },
@@ -36,7 +38,7 @@ async function post(path: string, token: string, body: any): Promise<SendResult>
     })
     const json = await res.json()
     if (!res.ok || json.error) {
-      console.error(`[ig-api] ${path} failed:`, JSON.stringify(json.error))
+      console.error(`[ig-api] ${resolvedPath} failed:`, JSON.stringify(json.error))
       return { ok: false, status: res.status, error: json.error || `HTTP ${res.status}` }
     }
     return { ok: true, id: json.id || json.message_id }
