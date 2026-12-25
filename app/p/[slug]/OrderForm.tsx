@@ -37,17 +37,24 @@ export default function OrderForm({ offer }: { offer: Offer }) {
     setStatus("idle");
 
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    const key =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      apikey: key ?? "",
+      Prefer: "return=minimal",
+    };
+
+    if (key?.startsWith("eyJ")) {
+      headers.Authorization = `Bearer ${key}`;
+    }
 
     try {
       const res = await fetch(`${url}/rest/v1/orders`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          apikey: key ?? "",
-          Authorization: `Bearer ${key ?? ""}`,
-          Prefer: "return=minimal",
-        },
+        headers,
         body: JSON.stringify({
           offer_id: offer.id,
           page_id: offer.page_id,
