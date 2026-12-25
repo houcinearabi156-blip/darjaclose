@@ -17,17 +17,21 @@ export interface Offer {
 
 async function getOfferBySlug(slug: string): Promise<Offer | null> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const key =
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !key) return null;
+
+  const headers: Record<string, string> = { apikey: key };
+  if (key.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
 
   const res = await fetch(
     `${url}/rest/v1/offers?slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&select=*&limit=1`,
     {
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-      },
+      headers,
       cache: "no-store",
     }
   );
